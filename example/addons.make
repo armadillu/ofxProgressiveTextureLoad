@@ -1,4 +1,3 @@
 ofxHistoryPlot
 ofxTimeMeasurements
 ofxProgressiveTextureLoad
-ofxOpenCv

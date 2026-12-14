@@ -2,7 +2,7 @@
 
 #include "ofxTimeMeasurements.h"
 
-string imgName = "img.png";
+string imgName = "huge.jpg";
 
 void ofApp::setup(){
 
@@ -22,16 +22,18 @@ void ofApp::setup(){
 
 	bool useARB = false; //when creating the GPU texture, should be use GL_TEXTURE_2D or GL_TEXTURE_RECTANGLE_ARB?
 	bool createMipmaps = true;
-	int resizeQuality = CV_INTER_CUBIC; //when creating mipmaps, what resizing quality should we use when downsampling the image?
-										//valid options: CV_INTER_LINEAR, CV_INTER_NN, CV_INTER_CUBIC, CV_INTER_AREA
+	int resizeQuality = ofxProgressiveTextureLoad::RESIZE_CUBIC;
 
 	//setup the loader by giving it a texture to load into, a resizing quality preference, and wether you want mipmaps created or not
 	progressiveTextureLoader.setup(myTex, resizeQuality, useARB);
 	progressiveTextureLoader.setVerbose(true);
 
 	//these 2 settings control how long it takes for the tex to load
-	progressiveTextureLoader.setBytesPerLoop(256 * 1024); //target bytes per full-width upload strip
-	progressiveTextureLoader.setTargetTimePerFrame(10.0f); //how long to spend uploading data per frame, in ms
+	progressiveTextureLoader.setBytesPerLoop(1024*1024*1024); //target bytes per full-width upload strip
+	progressiveTextureLoader.setTargetTimePerFrame(5.0f); //how long to spend uploading data per frame, in ms
+
+	//optinally create a cache for faster loads in second load
+	progressiveTextureLoader.setMipmapCache(ofToDataPath("mipmapCache"), 100*1024*1024);
 
 	//add a listener to get notified when tex is fully loaded
 	//and one to let you know when the texture is drawable
@@ -40,6 +42,7 @@ void ofApp::setup(){
 
 	//start loading the texture!
 	TIME_SAMPLE_START_NOIF("Total Load Time");
+	TIME_SAMPLE_START_NOIF("Ready to Draw Time");
 
 	progressiveTextureLoader.loadTexture(imgName, createMipmaps /*create mipmaps*/);
 
@@ -69,6 +72,7 @@ void ofApp::update(){
 
 void ofApp::textureDrawable(ofxProgressiveTextureLoad::ProgressiveTextureLoadEvent& arg){
 	ofLogNotice() << "texture Drawable!";
+	TIME_SAMPLE_STOP_NOIF("Ready to Draw Time");
 	textureReadyToDraw = true;
 }
 
@@ -87,9 +91,11 @@ void ofApp::draw(){
 
 	//texture
 	ofSetColor(255);
-	
+
+	float H = 200;
+
 	if(textureReadyToDraw){
-		myTex->draw(0,0, ofGetMouseX(), ofGetMouseY());
+		myTex->draw(0,0, ofGetWidth(), ofGetHeight() - H);
 	}
 	progressiveTextureLoader.draw(20, 50); //debug
 
@@ -104,16 +110,16 @@ void ofApp::draw(){
 	ofRect(0, 0, s, 5);
 	ofPopMatrix();
 
-	float H = 200;
 	plot->draw(0, ofGetHeight() - H, ofGetWidth(), H);
 }
 
 
 void ofApp::keyPressed(int key){
 	if(key == ' ' && !progressiveTextureLoader.isBusy()){
-		TIME_SAMPLE_START_NOIF("Total Load Time");
 		myTex->clear();
 		textureReadyToDraw = false;
+		TIME_SAMPLE_START_NOIF("Total Load Time");
+		TIME_SAMPLE_START_NOIF("Ready to Draw Time");
 		progressiveTextureLoader.loadTexture(imgName, true /*create mipmaps*/);
 	}
 	if(key=='c') myTex->clear();

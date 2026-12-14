@@ -35,11 +35,16 @@ ProgressiveTextureLoadQueue::loadTexture(const std::string & path,
 										 bool highPriority){
 
 	LoadRequest r;
-	r.path = std::move(path);
+	r.path = path;
 	r.withMipMaps = createMipMaps;
 	r.loader = new ofxProgressiveTextureLoad();
 	r.loader->setWillBeUsedOnlyOnce(true);
+	// A pending request can be canceled before loadTexture() ever runs.
+	r.loader->imagePath = path;
+	r.loader->startTime = ofGetElapsedTimef();
 	r.loader->setVerbose(verbose);
+	r.loader->setMipmapCache(cacheDirectory, cacheBudget);
+	r.loader->setFirstDrawableMipSize(firstDrawableMipSize);
 	r.loader->setBytesPerLoop(bytesPerLoop);
 	r.loader->setTargetTimePerFrame(maxTimeTakenPerFrame);
 	r.loader->setTexLodBias(texLodBias);
@@ -54,6 +59,11 @@ ProgressiveTextureLoadQueue::loadTexture(const std::string & path,
 		pending.push_back(std::move(r));
 
 	return loader;
+}
+
+void ProgressiveTextureLoadQueue::setMipmapCache(const std::string & directory, uint64_t maxBytes){
+	cacheDirectory = directory;
+	cacheBudget = maxBytes;
 }
 
 void ProgressiveTextureLoadQueue::setMaxThreads(int numThreads){
@@ -91,13 +101,8 @@ void ProgressiveTextureLoadQueue::update( ofEventArgs & args ){
 	//go though expired loaders and delete them
 	for(int i = indicesToDelete.size()-1; i >= 0 ; i--){
 		int delIndex = indicesToDelete[i];
-		if(current[delIndex].loader->getThread().get_id() == std::thread::id()){
-			delete current[delIndex].loader;
-		}else{
-			ofLogError("ProgressiveTextureLoadQueue") << "thread is done but we will crash if we try to delete - LEAKING";
-			leakedObjects.push_back(current[delIndex].loader);
-		}
-		current.erase(current.begin() + indicesToDelete[i]);
+		delete current[delIndex].loader;
+		current.erase(current.begin() + delIndex);
 	}
 
 	// Give a different surviving loader first access to next frame's budget.
@@ -107,14 +112,15 @@ void ProgressiveTextureLoadQueue::update( ofEventArgs & args ){
 	int c = 0;
 
 	while(pending.size() && current.size() < maxSimlutaneousThreads && c < maxRequestsPerFrame ){
-		if(pending[0].loader->hasBeenAskedToCancelLoad()){
-			pending[0].loader->update(); //send the notification that we got canceled ok
-			delete pending[0].loader;
-			pending.erase(pending.begin()); //TODO this doesnt seem safe
+		// Callbacks may insert a high-priority request at the front of pending.
+		auto request = std::move(pending.front());
+		pending.erase(pending.begin());
+		if(request.loader->hasBeenAskedToCancelLoad()){
+			request.loader->update();
+			delete request.loader;
 			continue;
 		}
-		current.push_back(std::move(pending.front()));
-		pending.erase(pending.begin());
+		current.push_back(std::move(request));
 		int indx = current.size()-1;
 		current[indx].loader->loadTexture(current[indx].path, current[indx].withMipMaps);
 		c++;

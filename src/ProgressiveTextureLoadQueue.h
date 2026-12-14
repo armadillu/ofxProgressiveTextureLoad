@@ -42,6 +42,13 @@ public:
 
 	void update( ofEventArgs & args ); //dont call it, it happens automatically!
 
+	// Applies to future requests. Empty directory or zero bytes disables the cache.
+	void setMipmapCache(const std::string & directory, uint64_t maxBytes);
+
+	// Future loads start drawing at the mip whose longer edge is closest to pixels.
+	// A nonpositive size restores the default trigger after three complete mipmaps.
+	void setFirstDrawableMipSize(int pixels){ firstDrawableMipSize = pixels; }
+
 	// Target this many bytes per full-width upload strip, with a minimum of one row.
 	void setBytesPerLoop(size_t bytes);
 	size_t getBytesPerLoop() const { return bytesPerLoop; }
@@ -98,6 +105,10 @@ protected:
 
 	// params //
 
+	int firstDrawableMipSize = 0;
+	std::string cacheDirectory;
+	uint64_t cacheBudget = 0;
+
 	int 				maxSimlutaneousThreads;
 	size_t				bytesPerLoop;
 	float 				maxTimeTakenPerFrame; //ms to spend loading tex data on a single frame
@@ -105,20 +116,6 @@ protected:
 	float				texLodBias;
 	int					ids;
 	bool				verbose;
-
-	std::vector<ofxProgressiveTextureLoad*> leakedObjects;
-	//those are objects whose thread is done, but the os is not ready for them to be deleted.
-	//This seems to happens on some OSs (ios) where one every N threads get into this weird state
-	//where they exited gracefully, but detach() failed and they can't be joined() either.
-	//You can tell bc after the thread is done, querying the thread object for its ID returns a
-	//valid ID (get_id() != std::thread::id()).
-	//For some reason if we try to delete them it triggers a SIGABRT, so we at least store them
-	//here to keep track of them. as the list grows, there might be a point in which no more threads
-	//cant be spawned (unclear TODO! needs testing)
-	//To be clear, this only seems to happen when the images to load are extremelly tiny, this seems to
-	//make the thread life span so short, that by the time the thread is created its already done.
-	//Another option is to make the thread sleep a bit after its done but that's not very pretty - TODO!
-	// TLDR - if your textures are very small, you might be better of loading them directly.
 
 };
 

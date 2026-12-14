@@ -39,7 +39,7 @@ void ofApp::setup(){
 															t,					//ofTexture to load into - it will be cleared for you
 															true,				//do you want mipmaps created for this texture?
 															true,               //USE ARB? meaning GL_TEXTURE_RECTANGLE_ARB or GL_TEXTURE_2D - creating mimMaps requires GL_TEXTURE_2D!
-															CV_INTER_AREA,		//opencv resize quality - to create mipmaps we need to downsample the original image; what resizing quality should we choose in doing so?
+															ofxProgressiveTextureLoad::RESIZE_AREA, // mipmap filter
 															false				//high priority - puts request at beginning of the queue instead of at the end of it
 															);
 		ofAddListener(loader->textureReady, this, &ofApp::textureReady);
